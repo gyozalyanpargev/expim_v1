@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>СеллерУчёт FIFO — Управленческая аналитика Ozon / Wildberries</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+              <path d="M2 17l10 5 10-5"/>
+              <path d="M2 12l10 5 10-5"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-title">СеллерУчёт <span class="accent-tag">FIFO</span></h1>
+            <p class="brand-subtitle">Управленческая аналитика · Ozon &amp; Wildberries</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-secondary" id="btn-open-batch">
+            <span aria-hidden="true">+</span> Поступление
+          </button>
+          <button type="button" class="btn btn-primary" id="btn-open-sale">
+            <span aria-hidden="true">+</span> Продажа
+          </button>
+          <button type="button" class="btn btn-ghost" id="btn-reset-tz" title="Сбросить данные к эталону ТЗ">
+            Сброс к ТЗ
+          </button>
+          <button type="button" class="btn btn-icon" id="btn-theme-toggle" title="Переключить тему" aria-label="Переключить тему">
+            <svg id="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+            <svg id="icon-sun" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="5"/>
+              <line x1="12" y1="1" x2="12" y2="3"/>
+              <line x1="12" y1="21" x2="12" y2="23"/>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+              <line x1="1" y1="12" x2="3" y2="12"/>
+              <line x1="21" y1="12" x2="23" y2="12"/>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Period Filter Bar -->
+      <section class="filter-bar card" aria-label="Фильтр периода и площадки">
+        <div class="filter-group">
+          <span class="filter-label">Период продаж:</span>
+          <div class="date-range">
+            <input type="date" id="filter-date-from" class="input input-sm" aria-label="Дата начала">
+            <span class="date-sep">—</span>
+            <input type="date" id="filter-date-to" class="input input-sm" aria-label="Дата окончания">
+          </div>
+          <div class="preset-chips">
+            <button type="button" class="chip chip-active" data-preset="all">Весь период</button>
+            <button type="button" class="chip" data-preset="5-6">5–6 дек</button>
+            <button type="button" class="chip" data-preset="7">7 дек</button>
+          </div>
+        </div>
+        <div class="filter-status">
+          <div id="balance-badge" class="balance-badge balance-ok">Баланс FIFO сходится</div>
+          <span class="period-note">Остаток склада всегда актуален</span>
+        </div>
+      </section>
+
+      <!-- Main Navigation: exactly three tabs -->
+      <nav class="card tabs-bar" aria-label="Разделы">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab tab-active" role="tab" id="tab-analytics" aria-controls="panel-analytics" aria-selected="true" data-tab="analytics">Аналитика</button>
+          <button type="button" class="tab" role="tab" id="tab-sales" aria-controls="panel-sales" aria-selected="false" data-tab="sales">Продажи и баланс</button>
+          <button type="button" class="tab" role="tab" id="tab-inventory" aria-controls="panel-inventory" aria-selected="false" data-tab="inventory">Склад и партии</button>
+        </div>
+      </nav>
+
+      <!-- Tab 1: Analytics -->
+      <div class="tab-panel" id="panel-analytics" role="tabpanel" aria-labelledby="tab-analytics">
+        <!-- KPI Grid -->
+        <section class="kpi-grid" aria-label="Ключевые показатели">
+          <article class="kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label">Выручка</span>
+              <span class="kpi-pill" id="kpi-sales-count">0 продаж</span>
+            </div>
+            <div class="kpi-value" id="kpi-revenue">0 ₽</div>
+            <div class="kpi-sub" id="kpi-units-sold">Продано: 0 шт.</div>
+          </article>
+
+          <article class="kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label">Себестоимость FIFO</span>
+              <span class="kpi-pill" id="kpi-cogs-share">0.00%</span>
+            </div>
+            <div class="kpi-value" id="kpi-cogs">0 ₽</div>
+            <div class="kpi-sub">Хронологическое списание</div>
+          </article>
+
+          <article class="kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label">Расходы МП</span>
+              <span class="kpi-pill" id="kpi-exp-share">0.00%</span>
+            </div>
+            <div class="kpi-value kpi-value-warn" id="kpi-expenses">0 ₽</div>
+            <div class="kpi-sub" id="kpi-exp-breakdown">Ком. 0 · Лог. 0 · Рек. 0</div>
+          </article>
+
+          <article class="kpi-card kpi-card-profit">
+            <div class="kpi-head">
+              <span class="kpi-label">Чистая прибыль</span>
+              <span class="kpi-pill kpi-pill-profit" id="kpi-profit-state">Итого</span>
+            </div>
+            <div class="kpi-value kpi-value-profit" id="kpi-profit">0 ₽</div>
+            <div class="kpi-sub">Выручка − FIFO − Расходы</div>
+          </article>
+
+          <article class="kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label">Маржинальность</span>
+              <span class="kpi-pill">Decimal</span>
+            </div>
+            <div class="kpi-value" id="kpi-margin">0.00%</div>
+            <div class="progress-track">
+              <div class="progress-fill progress-emerald" id="kpi-margin-bar"></div>
+            </div>
+          </article>
+
+          <article class="kpi-card kpi-card-stock">
+            <div class="kpi-head">
+              <span class="kpi-label">Остаток на складе</span>
+              <span class="kpi-pill kpi-pill-stock">Актуально</span>
+            </div>
+            <div class="kpi-value" id="kpi-stock-value">0 ₽</div>
+            <div class="kpi-sub" id="kpi-stock-units">Всего: 0 шт.</div>
+          </article>
+        </section>
+
+        <!-- Analytics Charts -->
+        <section class="charts-grid">
+          <article class="card chart-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Динамика по дням</h2>
+                <p class="card-subtitle">Выручка, себестоимость FIFO и чистая прибыль</p>
+              </div>
+              <div class="chart-legend">
+                <span class="legend-item"><span class="dot dot-rev"></span>Выручка</span>
+                <span class="legend-item"><span class="dot dot-cogs"></span>FIFO</span>
+                <span class="legend-item"><span class="dot dot-profit"></span>Прибыль</span>
+              </div>
+            </div>
+            <div id="daily-chart-container" class="chart-container"></div>
+          </article>
+
+          <article class="card chart-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Площадки</h2>
+                <p class="card-subtitle">Сравнение Ozon и Wildberries за период</p>
+              </div>
+            </div>
+            <div id="marketplace-breakdown" class="mp-grid"></div>
+          </article>
+        </section>
+
+        <!-- Product Analytics -->
+        <section class="card section-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">По товарам <span class="tab-count" id="count-products">0</span></h2>
+              <p class="card-subtitle">Продажи и прибыль за период, остаток на текущий момент</p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th>Товар</th>
+                  <th class="num">Продано</th>
+                  <th class="num">Выручка</th>
+                  <th class="num">Себестоимость FIFO</th>
+                  <th class="num">Расходы</th>
+                  <th class="num">Прибыль</th>
+                  <th class="num">Маржа</th>
+                  <th class="num">Текущий остаток</th>
+                </tr>
+              </thead>
+              <tbody id="products-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Tab 2: Sales, FIFO write-offs & Reconciliation -->
+      <div class="tab-panel hidden" id="panel-sales" role="tabpanel" aria-labelledby="tab-sales">
+        <section class="card section-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Продажи и списания FIFO <span class="tab-count" id="count-sales">0</span></h2>
+              <p class="card-subtitle">Нажмите на строку, чтобы увидеть партии списания</p>
+            </div>
+          </div>
+          <div class="table-toolbar">
+            <div class="mp-filter-group">
+              <button type="button" class="chip chip-active" data-mp-filter="">Все площадки</button>
+              <button type="button" class="chip" data-mp-filter="Ozon">Ozon</button>
+              <button type="button" class="chip" data-mp-filter="Wildberries">Wildberries</button>
+            </div>
+            <div class="search-wrap">
+              <input type="search" id="sales-search" class="input input-sm" placeholder="Поиск по товару или заметке…">
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="col-toggle" aria-label="Детализация"></th>
+                  <th>Дата</th>
+                  <th>Площадка</th>
+                  <th>Товар</th>
+                  <th class="num">Кол-во</th>
+                  <th class="num">Выручка</th>
+                  <th class="num">FIFO</th>
+                  <th class="num">Расходы</th>
+                  <th class="num">Прибыль</th>
+                  <th class="num">Маржа</th>
+                  <th class="col-actions" aria-label="Действия"></th>
+                </tr>
+              </thead>
+              <tbody id="sales-tbody"></tbody>
+            </table>
+          </div>
+          <div id="sales-empty" class="empty-state hidden">Продаж по выбранным условиям нет.</div>
+        </section>
+
+        <!-- Accounting Reconciliation -->
+        <section class="card section-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Сверка баланса</h2>
+              <p class="card-subtitle">Закуплено = списано по FIFO + остаток на складе</p>
+            </div>
+          </div>
+          <div class="recon-grid" id="reconciliation-panel"></div>
+        </section>
+      </div>
+
+      <!-- Tab 3: Inventory & Batches -->
+      <div class="tab-panel hidden" id="panel-inventory" role="tabpanel" aria-labelledby="tab-inventory">
+        <section class="card section-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Склад и закупочные партии FIFO <span class="tab-count" id="count-batches">0</span></h2>
+              <p class="card-subtitle">Остатки по товарам и журнал поступлений</p>
+            </div>
+          </div>
+          <div class="section-note">
+            Актуальные остатки склада и статус списания партий отображаются за всё время независимо от фильтра периода.
+          </div>
+          <div id="stock-cards-grid" class="stock-summary-grid"></div>
+          <div class="subtable-heading">Журнал партий поступлений</div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Дата</th>
+                  <th>Товар</th>
+                  <th>Примечание</th>
+                  <th class="num">Цена закупки</th>
+                  <th class="num">Поступило</th>
+                  <th class="num">Остаток</th>
+                  <th class="num">Стоимость ост.</th>
+                  <th>Статус</th>
+                  <th class="col-actions" aria-label="Действия"></th>
+                </tr>
+              </thead>
+              <tbody id="batches-tbody"></tbody>
+            </table>
+          </div>
+          <div id="batches-empty" class="empty-state hidden">Партии поступлений отсутствуют.</div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span>Точная денежная арифметика: Python Decimal (ROUND_HALF_UP) · SQLite (FOREIGN KEYS, CHECK, ON DELETE RESTRICT)</span>
+    </footer>
+  </div>
+
+  <!-- Modal: New Batch -->
+  <div class="modal-backdrop hidden" id="modal-batch" role="dialog" aria-modal="true" aria-labelledby="modal-batch-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modal-batch-title">Новое поступление (партия)</h3>
+        <button type="button" class="btn-close" data-close="modal-batch" aria-label="Закрыть">&times;</button>
+      </div>
+      <form id="form-batch" class="modal-body" novalidate>
+        <div class="mode-toggle">
+          <button type="button" class="mode-btn mode-active" id="batch-mode-existing">Существующий товар</button>
+          <button type="button" class="mode-btn" id="batch-mode-new">Новый товар</button>
+        </div>
+
+        <div id="batch-existing-fields">
+          <label class="field">
+            <span class="field-label">Товар</span>
+            <select id="batch-product-id" class="input"></select>
+          </label>
+        </div>
+
+        <div id="batch-new-fields" class="hidden form-row-2">
+          <label class="field">
+            <span class="field-label">Название товара</span>
+            <input type="text" id="batch-product-name" class="input" maxlength="120" placeholder="Например: Товар В">
+          </label>
+          <label class="field">
+            <span class="field-label">SKU (опционально)</span>
+            <input type="text" id="batch-sku" class="input" maxlength="40" placeholder="SKU-C">
+          </label>
+        </div>
+
+        <div class="form-row-3">
+          <label class="field">
+            <span class="field-label">Дата поступления</span>
+            <input type="date" id="batch-date" class="input" required>
+          </label>
+          <label class="field">
+            <span class="field-label">Количество, шт.</span>
+            <input type="number" id="batch-qty" class="input" min="1" max="1000000" step="1" value="1" required>
+          </label>
+          <label class="field">
+            <span class="field-label">Цена закупки, ₽</span>
+            <input type="text" inputmode="decimal" id="batch-cost" class="input" placeholder="750.00" required>
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="field-label">Поставщик / примечание</span>
+          <input type="text" id="batch-note" class="input" maxlength="240" placeholder="Необязательно">
+        </label>
+
+        <div class="preview-box">
+          <span>Сумма партии: <strong id="batch-preview-total">0 ₽</strong></span>
+          <span class="preview-hint">При дате задним числом FIFO пересчитается автоматически</span>
+        </div>
+
+        <div class="modal-error hidden" id="batch-error" role="alert"></div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="modal-batch">Отмена</button>
+          <button type="submit" class="btn btn-primary" id="btn-submit-batch">Добавить партию</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: New Sale -->
+  <div class="modal-backdrop hidden" id="modal-sale" role="dialog" aria-modal="true" aria-labelledby="modal-sale-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modal-sale-title">Новая продажа</h3>
+        <button type="button" class="btn-close" data-close="modal-sale" aria-label="Закрыть">&times;</button>
+      </div>
+      <form id="form-sale" class="modal-body" novalidate>
+        <div class="form-row-2">
+          <label class="field">
+            <span class="field-label">Товар</span>
+            <select id="sale-product-id" class="input" required></select>
+          </label>
+          <label class="field">
+            <span class="field-label">Маркетплейс</span>
+            <select id="sale-marketplace" class="input" required>
+              <option value="Ozon">Ozon</option>
+              <option value="Wildberries">Wildberries</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="form-row-3">
+          <label class="field">
+            <span class="field-label">Дата продажи</span>
+            <input type="date" id="sale-date" class="input" required>
+          </label>
+          <label class="field">
+            <span class="field-label">Количество, шт.</span>
+            <input type="number" id="sale-qty" class="input" min="1" max="1000000" step="1" value="1" required>
+          </label>
+          <label class="field">
+            <span class="field-label">Цена продажи, ₽</span>
+            <input type="text" inputmode="decimal" id="sale-price" class="input" placeholder="1500.00" required>
+          </label>
+        </div>
+
+        <div class="form-row-3">
+          <label class="field">
+            <span class="field-label">Комиссия МП, ₽</span>
+            <input type="text" inputmode="decimal" id="sale-commission" class="input" value="0.00">
+          </label>
+          <label class="field">
+            <span class="field-label">Логистика, ₽</span>
+            <input type="text" inputmode="decimal" id="sale-logistics" class="input" value="0.00">
+          </label>
+          <label class="field">
+            <span class="field-label">Реклама, ₽</span>
+            <input type="text" inputmode="decimal" id="sale-ads" class="input" value="0.00">
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="field-label">Заметка</span>
+          <input type="text" id="sale-note" class="input" maxlength="240" placeholder="Необязательно">
+        </label>
+
+        <div class="preview-box">
+          <span>Выручка: <strong id="sale-preview-rev">0 ₽</strong></span>
+          <span>Расходы МП: <strong id="sale-preview-exp">0 ₽</strong></span>
+          <span class="preview-hint">Себестоимость спишется по FIFO</span>
+        </div>
+
+        <div class="modal-error hidden" id="sale-error" role="alert"></div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="modal-sale">Отмена</button>
+          <button type="submit" class="btn btn-primary" id="btn-submit-sale">Сохранить продажу</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Confirm -->
+  <div class="modal-backdrop hidden" id="modal-confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h3 class="modal-title" id="confirm-title">Подтвердите действие</h3>
+        <button type="button" class="btn-close" data-close="modal-confirm" aria-label="Закрыть">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-message" class="confirm-text"></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="modal-confirm">Отмена</button>
+          <button type="button" class="btn btn-danger" id="btn-confirm-ok">Подтвердить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SVG Chart Tooltip -->
+  <div id="chart-tooltip" class="chart-tooltip hidden" role="tooltip"></div>
+
+  <!-- Toast Stack -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
